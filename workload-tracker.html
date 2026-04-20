@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Workload Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  /* ── Reset & Base ── */
+  #wlt-root *, #wlt-root *::before, #wlt-root *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  #wlt-root {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 14px;
+    color: #1e293b;
+    background: #f1f5f9;
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* ── Layout ── */
+  .wlt-header {
+    background: linear-gradient(135deg, #1e40af 0%, #0f172a 100%);
+    color: #fff;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .wlt-header h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+  .wlt-header-right { display: flex; align-items: center; gap: 10px; }
+  .wlt-week-badge {
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 20px;
+    padding: 3px 12px;
+    font-size: 12px;
+    color: #e2e8f0;
+  }
+  .wlt-user-chip {
+    background: rgba(255,255,255,0.15);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .wlt-admin-badge {
+    background: #f59e0b;
+    color: #1e293b;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  /* ── Nav ── */
+  .wlt-nav {
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 0 24px;
+    display: flex;
+    gap: 0;
+  }
+  .wlt-tab {
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    padding: 14px 20px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .wlt-tab:hover { color: #1e40af; background: #f8fafc; }
+  .wlt-tab.active { color: #1e40af; border-bottom-color: #1e40af; font-weight: 600; }
+
+  /* ── Main ── */
+  .wlt-main { padding: 24px; max-width: 1100px; margin: 0 auto; }
+
+  /* ── Cards ── */
+  .wlt-card {
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .wlt-card h2 { font-size: 17px; font-weight: 700; color: #0f172a; margin-bottom: 4px; }
+  .wlt-card h3 { font-size: 15px; font-weight: 600; color: #1e293b; margin-bottom: 16px; }
+
+  /* ── Entry Form ── */
+  .wlt-form-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+  }
+  .wlt-week-range { color: #64748b; font-size: 13px; }
+  .wlt-team-badge {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .wlt-warning {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+
+  .wlt-horizons { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 20px; }
+
+  .wlt-horizon {
+    border-radius: 10px;
+    border: 2px solid #e2e8f0;
+    overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .wlt-horizon:focus-within { border-color: #94a3b8; }
+
+  .wlt-horizon-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .wlt-horizon[data-h="past"] .wlt-horizon-header { background: #eff6ff; color: #1d4ed8; }
+  .wlt-horizon[data-h="present"] .wlt-horizon-header { background: #f0fdf4; color: #15803d; }
+  .wlt-horizon[data-h="future"] .wlt-horizon-header { background: #fffbeb; color: #b45309; }
+
+  .wlt-horizon-pct {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 22px;
+    font-weight: 700;
+  }
+  .wlt-horizon-pct input {
+    width: 60px;
+    font-size: 22px;
+    font-weight: 700;
+    border: none;
+    background: transparent;
+    text-align: right;
+    color: inherit;
+    outline: none;
+  }
+  .wlt-horizon-pct span { font-size: 14px; font-weight: 500; opacity: 0.7; }
+
+  .wlt-subcats { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .wlt-subcat {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .wlt-subcat label { flex: 1; font-size: 13px; color: #475569; }
+  .wlt-subcat-inp {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 4px 8px;
+    width: 72px;
+  }
+  .wlt-subcat-inp input {
+    width: 38px;
+    border: none;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: right;
+    outline: none;
+    color: #1e293b;
+  }
+  .wlt-subcat-inp span { font-size: 12px; color: #94a3b8; }
+
+  /* ── Total Bar ── */
+  .wlt-total-section { margin-bottom: 20px; }
+  .wlt-total-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .wlt-total-label { font-size: 14px; font-weight: 600; color: #475569; }
+  .wlt-total-val { font-size: 28px; font-weight: 800; color: #0f172a; }
+  .wlt-total-val span { font-size: 16px; font-weight: 500; color: #64748b; }
+  .wlt-status-pill {
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .wlt-status-pill.ok { background: #dcfce7; color: #15803d; }
+  .wlt-status-pill.over { background: #fee2e2; color: #b91c1c; }
+  .wlt-status-pill.under { background: #fef3c7; color: #b45309; }
+
+  .wlt-prog-bar {
+    height: 12px;
+    border-radius: 6px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    overflow: hidden;
+    display: flex;
+  }
+  .wlt-prog-seg { height: 100%; transition: width 0.3s ease; }
+  .wlt-prog-seg.past { background: #3b82f6; }
+  .wlt-prog-seg.present { background: #10b981; }
+  .wlt-prog-seg.future { background: #f59e0b; }
+
+  .wlt-prog-legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+  }
+  .wlt-leg-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #64748b; }
+  .wlt-leg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Submit ── */
+  .wlt-submit-btn {
+    background: #1e40af;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 12px 32px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .wlt-submit-btn:hover:not(:disabled) { background: #1d3a9e; }
+  .wlt-submit-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .wlt-msg {
+    margin-top: 12px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .wlt-msg.success { background: #dcfce7; color: #15803d; border: 1px solid #86efac; }
+  .wlt-msg.error { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+  .wlt-msg.info { background: #eff6ff; color: #1d4ed8; border: 1px solid #93c5fd; }
+
+  /* ── Dashboard ── */
+  .wlt-dash-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .wlt-week-sel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .wlt-week-sel label { font-size: 13px; color: #64748b; font-weight: 500; }
+  .wlt-week-sel select {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    background: #fff;
+    color: #1e293b;
+    cursor: pointer;
+    outline: none;
+  }
+  .wlt-charts-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .wlt-chart-box {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .wlt-chart-box h3 { font-size: 14px; font-weight: 600; color: #475569; margin-bottom: 16px; }
+
+  /* ── Table ── */
+  .wlt-table-wrap { overflow-x: auto; }
+  .wlt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .wlt-table th {
+    background: #f8fafc;
+    color: #64748b;
+    font-weight: 600;
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+  }
+  .wlt-table td { padding: 10px 14px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+  .wlt-table tr:last-child td { border-bottom: none; }
+  .wlt-table tr:hover td { background: #f8fafc; }
+
+  .wlt-pct-badge {
+    display: inline-block;
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .wlt-pct-badge.past { background: #eff6ff; color: #1d4ed8; }
+  .wlt-pct-badge.present { background: #f0fdf4; color: #15803d; }
+  .wlt-pct-badge.future { background: #fffbeb; color: #b45309; }
+  .wlt-date-cell { color: #94a3b8; font-size: 12px; }
+
+  .wlt-team-chip-sm {
+    background: #f1f5f9;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 12px;
+    color: #475569;
+    white-space: nowrap;
+  }
+
+  /* ── Team Management ── */
+  .wlt-teams-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .wlt-team-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 18px;
+  }
+  .wlt-team-card-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .wlt-team-card-hdr h3 { font-size: 14px; font-weight: 600; color: #0f172a; }
+  .wlt-member-cnt {
+    background: #f1f5f9;
+    color: #64748b;
+    border-radius: 20px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .wlt-members { display: flex; flex-wrap: wrap; gap: 6px; min-height: 28px; margin-bottom: 12px; }
+  .wlt-member-chip {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+    color: #1d4ed8;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .wlt-remove-btn {
+    background: none;
+    border: none;
+    color: #93c5fd;
+    cursor: pointer;
+    font-size: 11px;
+    padding: 0;
+    line-height: 1;
+    transition: color 0.15s;
+  }
+  .wlt-remove-btn:hover { color: #b91c1c; }
+  .wlt-add-row { display: flex; gap: 6px; }
+  .wlt-add-row input {
+    flex: 1;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    outline: none;
+    color: #1e293b;
+    transition: border-color 0.15s;
+  }
+  .wlt-add-row input:focus { border-color: #93c5fd; }
+  .wlt-add-btn {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s;
+  }
+  .wlt-add-btn:hover { background: #dbeafe; }
+
+  /* ── States ── */
+  .wlt-loading, .wlt-empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #94a3b8;
+    font-size: 15px;
+  }
+  .wlt-loading::before { content: ""; display: block; width: 36px; height: 36px; border: 3px solid #e2e8f0; border-top-color: #1e40af; border-radius: 50%; animation: wlt-spin 0.7s linear infinite; margin: 0 auto 16px; }
+  @keyframes wlt-spin { to { transform: rotate(360deg); } }
+
+  .wlt-error-card {
+    background: #fff;
+    border: 1px solid #fca5a5;
+    border-radius: 12px;
+    padding: 32px;
+    text-align: center;
+    max-width: 480px;
+    margin: 40px auto;
+  }
+  .wlt-error-card h2 { color: #b91c1c; margin-bottom: 8px; }
+  .wlt-error-card p { color: #64748b; font-size: 13px; margin-bottom: 16px; }
+  .wlt-retry-btn {
+    background: #1e40af;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 24px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .wlt-retry-btn:hover { background: #1d3a9e; }
+
+  /* ── Summary Stats ── */
+  .wlt-stats-row { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .wlt-stat-card {
+    flex: 1;
+    min-width: 120px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px 18px;
+    text-align: center;
+  }
+  .wlt-stat-card .val { font-size: 28px; font-weight: 800; color: #0f172a; }
+  .wlt-stat-card .lbl { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+  .wlt-stat-card.past .val { color: #1d4ed8; }
+  .wlt-stat-card.present .val { color: #15803d; }
+  .wlt-stat-card.future .val { color: #b45309; }
+
+  /* ── Detail expand ── */
+  .wlt-detail-toggle {
+    background: none;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: #64748b;
+    cursor: pointer;
+  }
+  .wlt-detail-toggle:hover { background: #f8fafc; }
+  .wlt-sub-row td { background: #f8fafc; font-size: 12px; }
+  .wlt-sub-detail { display: flex; gap: 12px; flex-wrap: wrap; }
+  .wlt-sub-item { color: #64748b; }
+  .wlt-sub-item strong { color: #475569; }
+</style>
+</head>
+<body>
+<div id="wlt-root">
+  <div id="wlt-app"><div class="wlt-loading">Workload Tracker yükleniyor…</div></div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════
+   CONFIG
+══════════════════════════════════════════ */
+const CFG = {
+  BASE: 'https://fit.pegasusum.com/confluence',
+  SPACE: 'OVKC',
+  CFG_TITLE: 'WLT-Config',
+  DATA_PREFIX: 'WLT-Data-'
+};
+
+const HORIZONS = {
+  past: {
+    label: '🔵 Geçmişin İşleri',
+    color: '#3b82f6',
+    subs: [
+      { key: 'problemCozumu', label: 'Geçmiş Problemlerin Çözümü' },
+      { key: 'toplanti',      label: 'Toplantılara Katılım' },
+      { key: 'arastirma',    label: 'Araştırmalar' }
+    ]
+  },
+  present: {
+    label: '🟢 Bugünün İşleri',
+    color: '#10b981',
+    subs: [
+      { key: 'backlog',  label: 'Backlog Görevleri' },
+      { key: 'proje',    label: 'Projeler' },
+      { key: 'feature',  label: 'Yeni Feature Geliştirmeleri' }
+    ]
+  },
+  future: {
+    label: '🟡 Yarının İşleri',
+    color: '#f59e0b',
+    subs: [
+      { key: 'inisiyatif', label: 'İnisiyatifler' },
+      { key: 'gelisim',    label: 'Kişisel Gelişim' },
+      { key: 'yatirim',    label: 'Geleceğe Yatırım Aktiviteleri' }
+    ]
+  }
+};
+
+const DEFAULT_TEAMS = [
+  'Yolcu Operasyon Çözümleri','Apron Çözümleri','IOCC Çözümleri',
+  'Kurumsal Çözümler','Teknik Çözümler','Ekip Çözümleri',
+  'Akıllı Otomasyon Çözümleri','Ekip Planlama Çözümleri','Management'
+];
+
+/* ── App State ── */
+const S = {
+  user: null,
+  isAdmin: false,
+  tab: 'entry',
+  config: null, cfgPageId: null, cfgVer: null,
+  weekKey: getWeekKey(new Date()),
+  weekData: null, weekPageId: null, weekPageVer: null,
+  charts: {},
+  dashWeek: null
+};
+
+/* ══════════════════════════════════════════
+   DATE UTILS
+══════════════════════════════════════════ */
+function getWeekKey(date) {
+  const d = new Date(date);
+  d.setHours(0,0,0,0);
+  d.setDate(d.getDate() + 4 - (d.getDay() || 7));
+  const y = d.getFullYear();
+  const jan1 = new Date(y, 0, 1);
+  const w = Math.ceil((((d - jan1) / 86400000) + 1) / 7);
+  return `${y}-W${String(w).padStart(2,'0')}`;
+}
+
+function weekLabel(wk) {
+  const [yr, wn] = wk.split('-W').map(Number);
+  const jan4 = new Date(yr, 0, 4);
+  const dow = jan4.getDay() || 7;
+  const mon = new Date(jan4);
+  mon.setDate(jan4.getDate() - dow + 1 + (wn-1)*7);
+  const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+  const fmt = d => d.toLocaleDateString('tr-TR', { day:'2-digit', month:'short' });
+  return `${wk} (${fmt(mon)} – ${fmt(sun)})`;
+}
+
+function getPastWeeks(n) {
+  const weeks = [];
+  const d = new Date();
+  for (let i = 0; i < n; i++) {
+    weeks.push(getWeekKey(d));
+    d.setDate(d.getDate() - 7);
+  }
+  return weeks;
+}
+
+/* ══════════════════════════════════════════
+   API HELPERS
+══════════════════════════════════════════ */
+async function api(method, path, body) {
+  const opts = {
+    method,
+    credentials: 'include',
+    headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' }
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const res = await fetch(CFG.BASE + path, opts);
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`[${res.status}] ${txt.slice(0, 200)}`);
+  }
+  return res.json();
+}
+
+async function findPage(title) {
+  try {
+    const r = await api('GET', `/rest/api/content?spaceKey=${CFG.SPACE}&title=${encodeURIComponent(title)}&expand=body.storage,version`);
+    return r.results?.[0] || null;
+  } catch { return null; }
+}
+
+function pageStorage(data) {
+  const json = JSON.stringify(data);
+  return `<ac:structured-macro ac:name="noformat"><ac:plain-text-body><![CDATA[${json}]]></ac:plain-text-body></ac:structured-macro>`;
+}
+
+function parsePageData(page) {
+  try {
+    const raw = page.body?.storage?.value || '';
+    const m = raw.match(/\<\!\[CDATA\[([\s\S]*?)\]\]\>/);
+    if (m) return JSON.parse(m[1]);
+    const m2 = raw.match(/(\{[\s\S]*\})/);
+    if (m2) return JSON.parse(m2[1]);
+  } catch {}
+  return null;
+}
+
+async function createPage(title, data) {
+  return api('POST', '/rest/api/content', {
+    type: 'page',
+    title,
+    space: { key: CFG.SPACE },
+    body: { storage: { value: pageStorage(data), representation: 'storage' } }
+  });
+}
+
+async function updatePage(id, title, data, ver) {
+  return api('PUT', `/rest/api/content/${id}`, {
+    type: 'page',
+    title,
+    version: { number: ver + 1 },
+    body: { storage: { value: pageStorage(data), representation: 'storage' } }
+  });
+}
+
+/* ══════════════════════════════════════════
+   DATA LAYER
+══════════════════════════════════════════ */
+async function loadConfig() {
+  let page = await findPage(CFG.CFG_TITLE);
+  if (!page) {
+    const def = {
+      teams: DEFAULT_TEAMS.map(n => ({ id: n.replace(/\s+/g,'-').toLowerCase(), name: n, members: [] })),
+      admins: [S.user.username]
+    };
+    await createPage(CFG.CFG_TITLE, def);
+    page = await findPage(CFG.CFG_TITLE);
+  }
+  S.cfgPageId = page.id;
+  S.cfgVer = page.version.number;
+  S.config = parsePageData(page) || {
+    teams: DEFAULT_TEAMS.map(n => ({ id: n.replace(/\s+/g,'-').toLowerCase(), name: n, members: [] })),
+    admins: []
+  };
+}
+
+async function saveConfig() {
+  await updatePage(S.cfgPageId, CFG.CFG_TITLE, S.config, S.cfgVer);
+  S.cfgVer++;
+}
+
+async function loadWeekData(wk) {
+  S.weekPageId = null; S.weekPageVer = null;
+  const title = CFG.DATA_PREFIX + wk;
+  const page = await findPage(title);
+  if (!page) return { week: wk, entries: [] };
+  S.weekPageId = page.id;
+  S.weekPageVer = page.version.number;
+  return parsePageData(page) || { week: wk, entries: [] };
+}
+
+async function saveWeekData(wk, data) {
+  const title = CFG.DATA_PREFIX + wk;
+  if (S.weekPageId) {
+    await updatePage(S.weekPageId, title, data, S.weekPageVer);
+    S.weekPageVer++;
+  } else {
+    const pg = await createPage(title, data);
+    S.weekPageId = pg.id; S.weekPageVer = 1;
+  }
+}
+
+function getUserTeam() {
+  if (!S.config) return null;
+  for (const t of S.config.teams)
+    if (t.members.includes(S.user.username)) return t.name;
+  return null;
+}
+
+/* ══════════════════════════════════════════
+   RENDER ENGINE
+══════════════════════════════════════════ */
+function mount(html) {
+  document.getElementById('wlt-app').innerHTML = html;
+}
+
+function renderShell(content) {
+  const team = getUserTeam();
+  return `
+  <header class="wlt-header">
+    <div style="display:flex;align-items:center;gap:12px">
+      <h1>✈️ Workload Tracker</h1>
+      <span class="wlt-week-badge">${S.weekKey}</span>
+    </div>
+    <div class="wlt-header-right">
+      <span class="wlt-user-chip">👤 ${S.user.displayName}${team ? ` · ${team}` : ''}</span>
+      ${S.isAdmin ? '<span class="wlt-admin-badge">Admin</span>' : ''}
+    </div>
+  </header>
+  <nav class="wlt-nav">
+    <button class="wlt-tab ${S.tab==='entry'?'active':''}" onclick="WLT.tab('entry')">📝 Efor Girişi</button>
+    <button class="wlt-tab ${S.tab==='dashboard'?'active':''}" onclick="WLT.tab('dashboard')">📊 Dashboard</button>
+    ${S.isAdmin?`<button class="wlt-tab ${S.tab==='teams'?'active':''}" onclick="WLT.tab('teams')">👥 Takım Yönetimi</button>`:''}
+  </nav>
+  <div class="wlt-main">${content}</div>`;
+}
+
+/* ── Entry Form ── */
+function renderEntry() {
+  const team = getUserTeam();
+  const existing = S.weekData?.entries?.find(e => e.username === S.user.username);
+  const ev = existing || blankEntry();
+  const { start, end } = weekDates(S.weekKey);
+
+  const horizonBlocks = Object.entries(HORIZONS).map(([hk, hv]) => `
+    <div class="wlt-horizon" data-h="${hk}">
+      <div class="wlt-horizon-header">
+        <span>${hv.label}</span>
+        <div class="wlt-horizon-pct">
+          <input type="number" id="total-${hk}" value="${ev[hk].total}" min="0" max="100"
+            oninput="WLT.sync()">
+          <span>%</span>
+        </div>
+      </div>
+      <div class="wlt-subcats">
+        ${hv.subs.map(s => `
+          <div class="wlt-subcat">
+            <label>${s.label}</label>
+            <div class="wlt-subcat-inp">
+              <input type="number" id="${hk}-${s.key}" value="${ev[hk][s.key]||0}" min="0" max="100"
+                oninput="WLT.sync()">
+              <span>%</span>
+            </div>
+          </div>`).join('')}
+      </div>
+    </div>`).join('');
+
+  return `
+  <div class="wlt-card">
+    <h2>Haftalık Efor Girişi</h2>
+    <div class="wlt-form-meta">
+      <span class="wlt-week-range">📅 ${start} – ${end}</span>
+      ${team
+        ? `<span class="wlt-team-badge">🏢 ${team}</span>`
+        : `<span class="wlt-warning">⚠️ Henüz bir takıma atanmadınız — yöneticinizle iletişime geçin.</span>`}
+      ${existing ? '<span style="color:#94a3b8;font-size:12px">Bu hafta için girişiniz mevcut — güncelleyebilirsiniz.</span>' : ''}
+    </div>
+
+    <div class="wlt-horizons">${horizonBlocks}</div>
+
+    <div class="wlt-total-section">
+      <div class="wlt-total-row">
+        <span class="wlt-total-label">Toplam Efor</span>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="wlt-total-val" id="grand-val">0<span>%</span></span>
+          <span class="wlt-status-pill under" id="status-pill">—</span>
+        </div>
+      </div>
+      <div class="wlt-prog-bar">
+        <div class="wlt-prog-seg past"    id="bar-past"    style="width:${ev.past.total}%"></div>
+        <div class="wlt-prog-seg present" id="bar-present" style="width:${ev.present.total}%"></div>
+        <div class="wlt-prog-seg future"  id="bar-future"  style="width:${ev.future.total}%"></div>
+      </div>
+      <div class="wlt-prog-legend">
+        <span class="wlt-leg-item"><span class="wlt-leg-dot" style="background:#3b82f6"></span>Geçmiş</span>
+        <span class="wlt-leg-item"><span class="wlt-leg-dot" style="background:#10b981"></span>Bugün</span>
+        <span class="wlt-leg-item"><span class="wlt-leg-dot" style="background:#f59e0b"></span>Yarın</span>
+      </div>
+    </div>
+
+    <button class="wlt-submit-btn" id="submit-btn" onclick="WLT.submit()" disabled>
+      ${existing ? '🔄 Güncelle' : '💾 Kaydet'}
+    </button>
+    <div id="submit-msg"></div>
+  </div>`;
+}
+
+function blankEntry() {
+  return {
+    past:    { total:33, problemCozumu:11, toplanti:11, arastirma:11 },
+    present: { total:34, backlog:12, proje:11, feature:11 },
+    future:  { total:33, inisiyatif:11, gelisim:11, yatirim:11 }
+  };
+}
+
+function weekDates(wk) {
+  const [yr, wn] = wk.split('-W').map(Number);
+  const jan4 = new Date(yr, 0, 4);
+  const dow = jan4.getDay() || 7;
+  const mon = new Date(jan4);
+  mon.setDate(jan4.getDate() - dow + 1 + (wn-1)*7);
+  const sun = new Date(mon); sun.setDate(mon.getDate()+6);
+  const f = d => d.toLocaleDateString('tr-TR', { day:'2-digit', month:'long' });
+  return { start: f(mon), end: f(sun) };
+}
+
+/* ── Dashboard ── */
+function renderDashboard() {
+  const weeks = getPastWeeks(10);
+  const entries = S.weekData?.entries || [];
+
+  let content = '';
+  if (entries.length === 0) {
+    content = `<div class="wlt-empty-state">📭 ${S.dashWeek || S.weekKey} haftası için henüz efor girişi yok.</div>`;
+  } else {
+    const avg = key => (entries.reduce((s,e) => s + e[key].total, 0) / entries.length).toFixed(1);
+    content = `
+    <div class="wlt-stats-row">
+      <div class="wlt-stat-card"><div class="val">${entries.length}</div><div class="lbl">Giriş Yapan</div></div>
+      <div class="wlt-stat-card past"><div class="val">${avg('past')}%</div><div class="lbl">Geçmiş Ort.</div></div>
+      <div class="wlt-stat-card present"><div class="val">${avg('present')}%</div><div class="lbl">Bugün Ort.</div></div>
+      <div class="wlt-stat-card future"><div class="val">${avg('future')}%</div><div class="lbl">Yarın Ort.</div></div>
+    </div>
+    <div class="wlt-charts-grid">
+      <div class="wlt-chart-box"><h3>Horizon Dağılımı</h3><canvas id="chart-doughnut" height="240"></canvas></div>
+      <div class="wlt-chart-box"><h3>Takım Bazlı Karşılaştırma</h3><canvas id="chart-bar" height="240"></canvas></div>
+    </div>
+    <div class="wlt-card">
+      <h3>Bireysel Eforlar</h3>
+      <div class="wlt-table-wrap">
+        <table class="wlt-table">
+          <thead><tr>
+            <th>Kişi</th><th>Takım</th>
+            <th>🔵 Geçmiş</th><th>🟢 Bugün</th><th>🟡 Yarın</th>
+            <th>Alt Kırılım</th><th>Tarih</th>
+          </tr></thead>
+          <tbody>
+            ${entries.map((e,i) => `
+              <tr>
+                <td><strong>${e.displayName}</strong></td>
+                <td><span class="wlt-team-chip-sm">${e.team}</span></td>
+                <td><span class="wlt-pct-badge past">${e.past.total}%</span></td>
+                <td><span class="wlt-pct-badge present">${e.present.total}%</span></td>
+                <td><span class="wlt-pct-badge future">${e.future.total}%</span></td>
+                <td>
+                  <button class="wlt-detail-toggle" onclick="WLT.toggleDetail(${i})">Detay ▾</button>
+                </td>
+                <td class="wlt-date-cell">${new Date(e.submittedAt).toLocaleDateString('tr-TR')}</td>
+              </tr>
+              <tr id="detail-row-${i}" style="display:none" class="wlt-sub-row">
+                <td colspan="7">
+                  <div class="wlt-sub-detail">
+                    <span class="wlt-sub-item">Prob.Çöz: <strong>${e.past.problemCozumu}%</strong></span>
+                    <span class="wlt-sub-item">Toplantı: <strong>${e.past.toplanti}%</strong></span>
+                    <span class="wlt-sub-item">Araştırma: <strong>${e.past.arastirma}%</strong></span>
+                    <span style="color:#e2e8f0">│</span>
+                    <span class="wlt-sub-item">Backlog: <strong>${e.present.backlog}%</strong></span>
+                    <span class="wlt-sub-item">Proje: <strong>${e.present.proje}%</strong></span>
+                    <span class="wlt-sub-item">Feature: <strong>${e.present.feature}%</strong></span>
+                    <span style="color:#e2e8f0">│</span>
+                    <span class="wlt-sub-item">İnisiyatif: <strong>${e.future.inisiyatif}%</strong></span>
+                    <span class="wlt-sub-item">Gelişim: <strong>${e.future.gelisim}%</strong></span>
+                    <span class="wlt-sub-item">Yatırım: <strong>${e.future.yatirim}%</strong></span>
+                  </div>
+                </td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+  }
+
+  return `
+  <div class="wlt-card" style="padding:16px 24px">
+    <div class="wlt-dash-top">
+      <h2>📊 Efor Dashboard</h2>
+      <div class="wlt-week-sel">
+        <label>Hafta:</label>
+        <select onchange="WLT.dashWeek(this.value)">
+          ${weeks.map(w => `<option value="${w}" ${w===(S.dashWeek||S.weekKey)?'selected':''}>${weekLabel(w)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+  </div>
+  ${content}`;
+}
+
+/* ── Team Management ── */
+function renderTeams() {
+  if (!S.config) return '<div class="wlt-loading"></div>';
+  return `
+  <div class="wlt-card">
+    <h2>👥 Takım Yönetimi</h2>
+    <p style="color:#64748b;font-size:13px;margin-bottom:20px">Kullanıcıları takımlara ekleyin. Bir kullanıcı yalnızca bir takımda olabilir.</p>
+    <div class="wlt-teams-grid">
+      ${S.config.teams.map(t => `
+        <div class="wlt-team-card">
+          <div class="wlt-team-card-hdr">
+            <h3>${t.name}</h3>
+            <span class="wlt-member-cnt">${t.members.length} üye</span>
+          </div>
+          <div class="wlt-members">
+            ${t.members.length===0 ? '<span style="color:#cbd5e1;font-size:12px">Üye yok</span>' : ''}
+            ${t.members.map(u => `
+              <span class="wlt-member-chip">
+                ${u}
+                <button class="wlt-remove-btn" onclick="WLT.removeMember('${t.id}','${u}')" title="Çıkar">✕</button>
+              </span>`).join('')}
+          </div>
+          <div class="wlt-add-row">
+            <input type="text" id="inp-${t.id}" placeholder="confluence.username"
+              onkeydown="if(event.key==='Enter')WLT.addMember('${t.id}')">
+            <button class="wlt-add-btn" onclick="WLT.addMember('${t.id}')">+ Ekle</button>
+          </div>
+        </div>`).join('')}
+    </div>
+  </div>`;
+}
+
+/* ── Charts ── */
+function drawCharts() {
+  Object.values(S.charts).forEach(c => { try { c.destroy(); } catch {} });
+  S.charts = {};
+  const entries = S.weekData?.entries || [];
+  if (!entries.length) return;
+
+  // Doughnut
+  const dc = document.getElementById('chart-doughnut');
+  if (dc) {
+    const avg = k => entries.reduce((s,e) => s+e[k].total, 0) / entries.length;
+    S.charts.doughnut = new Chart(dc, {
+      type: 'doughnut',
+      data: {
+        labels: ['Geçmişin İşleri','Bugünün İşleri','Yarının İşleri'],
+        datasets: [{ data: [avg('past'),avg('present'),avg('future')], backgroundColor: ['#3b82f6','#10b981','#f59e0b'], borderWidth: 3, borderColor:'#fff' }]
+      },
+      options: {
+        responsive: true, cutout: '60%',
+        plugins: { legend:{ position:'bottom' }, tooltip:{ callbacks:{ label: c => ` ${c.label}: %${c.parsed.toFixed(1)}` } } }
+      }
+    });
+  }
+
+  // Bar by team
+  const bc = document.getElementById('chart-bar');
+  if (bc) {
+    const td = {};
+    entries.forEach(e => {
+      if (!td[e.team]) td[e.team] = { past:[], present:[], future:[] };
+      td[e.team].past.push(e.past.total);
+      td[e.team].present.push(e.present.total);
+      td[e.team].future.push(e.future.total);
+    });
+    const teams = Object.keys(td);
+    const avg = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+    const shorten = s => s.length>18 ? s.slice(0,18)+'…' : s;
+    S.charts.bar = new Chart(bc, {
+      type: 'bar',
+      data: {
+        labels: teams.map(shorten),
+        datasets: [
+          { label:'Geçmiş', data: teams.map(t=>+avg(td[t].past).toFixed(1)),    backgroundColor:'#3b82f6' },
+          { label:'Bugün',  data: teams.map(t=>+avg(td[t].present).toFixed(1)), backgroundColor:'#10b981' },
+          { label:'Yarın',  data: teams.map(t=>+avg(td[t].future).toFixed(1)),  backgroundColor:'#f59e0b' }
+        ]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          x: { stacked:true },
+          y: { stacked:true, max:100, ticks:{ callback: v=>v+'%' } }
+        },
+        plugins: { tooltip:{ callbacks:{ label: c=>`${c.dataset.label}: %${c.parsed.y}` } } }
+      }
+    });
+  }
+}
+
+/* ── Sync totals ── */
+function syncTotals() {
+  let grand = 0;
+  ['past','present','future'].forEach(hk => {
+    const v = parseFloat(document.getElementById(`total-${hk}`)?.value)||0;
+    grand += v;
+    const bar = document.getElementById(`bar-${hk}`);
+    if (bar) bar.style.width = Math.max(0,Math.min(100,v))+'%';
+  });
+  const gv = document.getElementById('grand-val');
+  const sp = document.getElementById('status-pill');
+  const sb = document.getElementById('submit-btn');
+  if (!gv) return;
+  gv.innerHTML = `${grand}<span>%</span>`;
+  if (grand===100) {
+    sp.textContent='✅ Tam'; sp.className='wlt-status-pill ok';
+    if (sb) sb.disabled=false;
+  } else if (grand>100) {
+    sp.textContent=`❌ +${grand-100}%`; sp.className='wlt-status-pill over';
+    if (sb) sb.disabled=true;
+  } else {
+    sp.textContent=`⚠️ ${100-grand}% eksik`; sp.className='wlt-status-pill under';
+    if (sb) sb.disabled=true;
+  }
+}
+
+/* ══════════════════════════════════════════
+   PUBLIC API  (window.WLT)
+══════════════════════════════════════════ */
+window.WLT = {
+  tab(name) {
+    S.tab = name;
+    if (name==='dashboard') {
+      S.dashWeek = S.dashWeek || S.weekKey;
+      mount('<div class="wlt-loading"></div>');
+      loadWeekData(S.dashWeek).then(d => {
+        S.weekData = d;
+        mount(renderShell(renderDashboard()));
+        setTimeout(drawCharts, 80);
+      });
+    } else if (name==='entry') {
+      S.weekKey = getWeekKey(new Date());
+      mount('<div class="wlt-loading"></div>');
+      loadWeekData(S.weekKey).then(d => {
+        S.weekData = d;
+        mount(renderShell(renderEntry()));
+        setTimeout(syncTotals, 50);
+      });
+    } else {
+      mount(renderShell(renderTeams()));
+    }
+  },
+
+  sync() { syncTotals(); },
+
+  async submit() {
+    const team = getUserTeam();
+    if (!team) { showMsg('submit-msg','❌ Bir takıma atanmanız gerekiyor.','error'); return; }
+    const g = k => parseFloat(document.getElementById(k)?.value)||0;
+    const entry = {
+      username: S.user.username,
+      displayName: S.user.displayName,
+      team,
+      submittedAt: new Date().toISOString(),
+      past: {
+        total: g('total-past'),
+        problemCozumu: g('past-problemCozumu'),
+        toplanti:      g('past-toplanti'),
+        arastirma:     g('past-arastirma')
+      },
+      present: {
+        total: g('total-present'),
+        backlog: g('present-backlog'),
+        proje:   g('present-proje'),
+        feature: g('present-feature')
+      },
+      future: {
+        total: g('total-future'),
+        inisiyatif: g('future-inisiyatif'),
+        gelisim:    g('future-gelisim'),
+        yatirim:    g('future-yatirim')
+      }
+    };
+    if (entry.past.total+entry.present.total+entry.future.total !== 100) {
+      showMsg('submit-msg','❌ Toplam 100% olmalıdır.','error'); return;
+    }
+    showMsg('submit-msg','⏳ Kaydediliyor…','info');
+    document.getElementById('submit-btn').disabled = true;
+    try {
+      if (!S.weekData) S.weekData = { week: S.weekKey, entries:[] };
+      const idx = S.weekData.entries.findIndex(e => e.username===S.user.username);
+      if (idx>=0) S.weekData.entries[idx]=entry; else S.weekData.entries.push(entry);
+      await saveWeekData(S.weekKey, S.weekData);
+      showMsg('submit-msg','✅ Efor başarıyla kaydedildi!','success');
+      document.getElementById('submit-btn').textContent='🔄 Güncelle';
+      document.getElementById('submit-btn').disabled=false;
+    } catch(e) {
+      showMsg('submit-msg',`❌ Hata: ${e.message}`,'error');
+      document.getElementById('submit-btn').disabled=false;
+    }
+  },
+
+  async dashWeek(wk) {
+    S.dashWeek = wk;
+    const el = document.querySelector('.wlt-main');
+    if (el) el.innerHTML='<div class="wlt-loading"></div>';
+    S.weekData = await loadWeekData(wk);
+    mount(renderShell(renderDashboard()));
+    setTimeout(drawCharts, 80);
+  },
+
+  toggleDetail(i) {
+    const row = document.getElementById(`detail-row-${i}`);
+    if (row) row.style.display = row.style.display==='none'?'':'none';
+  },
+
+  async addMember(teamId) {
+    const inp = document.getElementById(`inp-${teamId}`);
+    const username = inp?.value?.trim();
+    if (!username) return;
+    S.config.teams.forEach(t => { t.members = t.members.filter(m=>m!==username); });
+    const team = S.config.teams.find(t=>t.id===teamId);
+    if (team) team.members.push(username);
+    try {
+      await saveConfig();
+      mount(renderShell(renderTeams()));
+    } catch(e) { alert('Hata: '+e.message); }
+  },
+
+  async removeMember(teamId, username) {
+    const team = S.config.teams.find(t=>t.id===teamId);
+    if (team) team.members = team.members.filter(m=>m!==username);
+    try {
+      await saveConfig();
+      mount(renderShell(renderTeams()));
+    } catch(e) { alert('Hata: '+e.message); }
+  }
+};
+
+/* ══════════════════════════════════════════
+   HELPERS
+══════════════════════════════════════════ */
+function showMsg(id, text, type) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.innerHTML = `<div class="wlt-msg ${type}">${text}</div>`;
+  if (type==='success') setTimeout(()=>{ if(el) el.innerHTML=''; }, 4000);
+}
+
+/* ══════════════════════════════════════════
+   INIT
+══════════════════════════════════════════ */
+async function init() {
+  try {
+    mount('<div class="wlt-loading"></div>');
+    const u = await api('GET', '/rest/api/user/current');
+    S.user = { username: u.username, displayName: u.displayName || u.username };
+    await loadConfig();
+    S.isAdmin = S.config?.admins?.includes(S.user.username) ?? false;
+    S.weekKey = getWeekKey(new Date());
+    S.weekData = await loadWeekData(S.weekKey);
+    mount(renderShell(renderEntry()));
+    setTimeout(syncTotals, 50);
+  } catch(e) {
+    mount(`
+      <div class="wlt-error-card">
+        <h2>❌ Bağlantı Hatası</h2>
+        <p>${e.message}</p>
+        <p>Confluence'a giriş yaptığınızdan emin olun ve sayfayı yenileyin.</p>
+        <button class="wlt-retry-btn" onclick="init()">🔄 Tekrar Dene</button>
+      </div>`);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
